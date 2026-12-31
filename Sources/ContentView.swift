@@ -128,6 +128,10 @@ struct CardsTabView: View {
                         .padding(.horizontal)
                     }
 
+                    if !flyers.isEmpty {
+                        NearbyStoresSection(flyers: flyers)
+                    }
+
                     Text("优惠数据：Radar Volantini – Prezzi in Vista（prezzinvista.it），仅下载优惠，不上传卡号。定位只在本地计算附近商店。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -211,7 +215,11 @@ struct CardsTabView: View {
                 nearby.refresh(storeNames: store.cards.map {
                     StoreNameMap.apiName(for: $0.storeName)
                 })
-                if let fetched = try? await OffersAPI.fetchFlyers() {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let loc = nearby.currentLocation
+                if let fetched = try? await OffersAPI.fetchFlyers(
+                    latitude: loc?.coordinate.latitude,
+                    longitude: loc?.coordinate.longitude) {
                     flyers = fetched
                 }
             }
@@ -219,7 +227,11 @@ struct CardsTabView: View {
                 nearby.refresh(storeNames: store.cards.map {
                     StoreNameMap.apiName(for: $0.storeName)
                 })
-                if let fetched = try? await OffersAPI.fetchFlyers() {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let loc = nearby.currentLocation
+                if let fetched = try? await OffersAPI.fetchFlyers(
+                    latitude: loc?.coordinate.latitude,
+                    longitude: loc?.coordinate.longitude) {
                     flyers = fetched
                 }
             }
