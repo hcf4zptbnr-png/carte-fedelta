@@ -19,7 +19,11 @@ struct CardDetailView: View {
             if let card {
                 ScrollView {
                     VStack(spacing: 20) {
-                        VStack(spacing: 6) {
+                        VStack(spacing: 10) {
+                            StoreLogoView(storeName: card.storeName, domain: card.resolvedDomain,
+                                          colorHex: card.colorHex,
+                                          width: 120, height: 84, cornerRadius: 18)
+                                .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
                             Text(card.storeName)
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
