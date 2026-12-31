@@ -13,13 +13,8 @@ enum KTheme {
 
 struct ContentView: View {
     var body: some View {
-        TabView {
-            CardsTabView()
-                .tabItem { Label("会员卡", systemImage: "creditcard") }
-            ShoppingListView()
-                .tabItem { Label("待购买", systemImage: "cart") }
-        }
-        .tint(KTheme.ink)
+        CardsTabView()
+            .tint(KTheme.ink)
     }
 }
 
@@ -30,14 +25,7 @@ struct CardsTabView: View {
     @State private var searchText = ""
     @State private var showingImporter = false
     @State private var importMessage: String?
-    @State private var flyers: [Flyer] = []
     @State private var scannedValue: (String, BarcodeKind)?
-
-    /// 我有卡的商店（关注）对应的本期 volantini，米兰 50km 内
-    private var followedFlyers: [Flyer] {
-        let myStores = Set(store.cards.map { StoreNameMap.apiName(for: $0.storeName) })
-        return flyers.filter { myStores.contains($0.store) }
-    }
 
     private var sortedCards: [LoyaltyCard] {
         store.cards.sorted {
@@ -59,10 +47,6 @@ struct CardsTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if !followedFlyers.isEmpty {
-                        FlyerCirclesRow(flyers: followedFlyers)
-                    }
-
                     HStack(alignment: .firstTextBaseline) {
                         Text("\(store.cards.count) 张会员卡")
                             .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -89,10 +73,7 @@ struct CardsTabView: View {
                                 NavigationLink {
                                     CardDetailView(cardID: card.id)
                                 } label: {
-                                    CardTile(card: card,
-                                             flyer: followedFlyers.first {
-                                                 $0.store == StoreNameMap.apiName(for: card.storeName)
-                                             })
+                                    CardTile(card: card)
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -112,7 +93,7 @@ struct CardsTabView: View {
                         .padding(.horizontal, 20)
                     }
 
-                    Text("优惠数据：Radar Volantini – Prezzi in Vista（prezzinvista.it），仅下载优惠，不上传卡号。点开会员卡才查该店位置。")
+                    Text("卡号只保存在这台手机上，不联网、不上传。")
                         .font(.caption2)
                         .foregroundStyle(KTheme.gray.opacity(0.8))
                         .padding(.horizontal, 20)
@@ -192,21 +173,13 @@ struct CardsTabView: View {
             } message: {
                 Text(importMessage ?? "")
             }
-            .task { await loadFlyers() }
-            .refreshable { await loadFlyers() }
         }
     }
 
-    private func loadFlyers() async {
-        if let fetched = try? await OffersAPI.fetchFlyers() {
-            flyers = fetched
-        }
-    }
 }
 
 struct CardTile: View {
     let card: LoyaltyCard
-    let flyer: Flyer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -216,20 +189,9 @@ struct CardTile: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.white)
                         .frame(width: 52, height: 40)
-                    if let logo = flyer?.logoUrl, let url = URL(string: logo) {
-                        AsyncImage(url: url) { image in
-                            image.resizable().scaledToFit()
-                        } placeholder: {
-                            Text(String(card.storeName.prefix(1)))
-                                .font(.headline.bold())
-                                .foregroundStyle(Color(hex: card.colorHex))
-                        }
-                        .frame(width: 44, height: 32)
-                    } else {
-                        Text(String(card.storeName.prefix(1)))
-                            .font(.headline.bold())
-                            .foregroundStyle(Color(hex: card.colorHex))
-                    }
+                    Text(String(card.storeName.prefix(1)))
+                        .font(.headline.bold())
+                        .foregroundStyle(Color(hex: card.colorHex))
                 }
                 Spacer()
                 if card.isFavorite {
@@ -253,14 +215,6 @@ struct CardTile: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.white, in: Capsule())
-                        .foregroundStyle(KTheme.ink)
-                        .lineLimit(1)
-                }
-                if let flyer, let offers = flyer.offers, offers > 0 {
-                    Text("\(offers) 个优惠")
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.white.opacity(0.92), in: Capsule())
                         .foregroundStyle(KTheme.ink)
                         .lineLimit(1)
                 }
