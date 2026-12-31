@@ -273,9 +273,18 @@ final class SeenFlyersStore: ObservableObject {
 
 // MARK: - 定位：只在本地算离哪家店近，不上传
 
+struct NearbyStoreDetail {
+    var name: String
+    var address: String?
+    var distance: Double
+    var latitude: Double
+    var longitude: Double
+}
+
 @MainActor
 final class NearbyStoreFinder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var nearestByStore: [String: (name: String, distance: Double)] = [:]
+    @Published var detailByStore: [String: NearbyStoreDetail] = [:]
     @Published var authorizationDenied = false
     @Published var currentLocation: CLLocation?
 
@@ -316,6 +325,7 @@ final class NearbyStoreFinder: NSObject, ObservableObject, CLLocationManagerDele
         let names = pendingStoreNames
         Task {
             var result: [String: (String, Double)] = [:]
+            var details: [String: NearbyStoreDetail] = [:]
             for name in names {
                 let request = MKLocalSearch.Request()
                 request.naturalLanguageQuery = name
@@ -332,10 +342,23 @@ final class NearbyStoreFinder: NSObject, ObservableObject, CLLocationManagerDele
                     let distance = itemLocation.distance(from: location)
                     if distance <= 50_000 {
                         result[name] = (item.name ?? name, distance)
+                        let pm = item.placemark
+                        let street = [pm.thoroughfare, pm.subThoroughfare]
+                            .compactMap { $0 }.joined(separator: " ")
+                        let address = [street.isEmpty ? nil : street,
+                                       pm.postalCode, pm.locality]
+                            .compactMap { $0 }.joined(separator: ", ")
+                        details[name] = NearbyStoreDetail(
+                            name: item.name ?? name,
+                            address: address.isEmpty ? nil : address,
+                            distance: distance,
+                            latitude: itemLocation.coordinate.latitude,
+                            longitude: itemLocation.coordinate.longitude)
                     }
                 }
             }
             nearestByStore = result
+            detailByStore = details
         }
     }
 
