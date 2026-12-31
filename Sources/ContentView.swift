@@ -93,7 +93,7 @@ struct CardsTabView: View {
                         .padding(.horizontal, 20)
                     }
 
-                    Text("卡号只保存在这台手机上，不联网、不上传。")
+                    Text("会员卡只保存在这台手机上，永不上传。联网仅用于下载和更新公司 logo 图片。")
                         .font(.caption2)
                         .foregroundStyle(KTheme.gray.opacity(0.8))
                         .padding(.horizontal, 20)
@@ -102,6 +102,7 @@ struct CardsTabView: View {
                 .padding(.vertical, 16)
             }
             .background(KTheme.bg)
+            .task { LogoStore.shared.refreshLogos(for: store.cards) }
             .navigationTitle("会员卡本卡")
             .searchable(text: $searchText, prompt: "搜索商店或卡号")
             .toolbar {
@@ -182,54 +183,45 @@ struct CardTile: View {
     let card: LoyaltyCard
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                // 左上白色 logo 圆角块
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.white)
-                        .frame(width: 52, height: 40)
-                    Text(String(card.storeName.prefix(1)))
-                        .font(.headline.bold())
-                        .foregroundStyle(Color(hex: card.colorHex))
-                }
-                Spacer()
-                if card.isFavorite {
-                    Image(systemName: "star.fill")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.95))
-                }
-            }
-
-            Spacer(minLength: 14)
-
-            Text(card.storeName)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            HStack(spacing: 6) {
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 10) {
+                Spacer(minLength: 0)
+                // 正面只有大号高清 logo（白色圆角牌衬托）
+                StoreLogoView(storeName: card.storeName, domain: card.resolvedDomain,
+                              colorHex: card.colorHex,
+                              width: 118, height: 76, cornerRadius: 18)
+                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                // 有备注才显示备注，没有就不显示
                 if !card.note.isEmpty {
                     Text(card.note)
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.white, in: Capsule())
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(Color.white.opacity(0.95), in: Capsule())
                         .foregroundStyle(KTheme.ink)
                         .lineLimit(1)
                 }
+                Spacer(minLength: 0)
             }
-            .frame(height: 20)
-            .padding(.top, 6)
+            .frame(maxWidth: .infinity)
+
+            if card.isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.95))
+                    .padding(2)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 132)
+        .frame(maxWidth: .infinity)
+        .frame(height: 158)
         .padding(16)
         .background(
             LinearGradient(colors: [Color(hex: card.colorHex),
-                                    Color(hex: card.colorHex).opacity(0.82)],
+                                    Color(hex: card.colorHex).opacity(0.78)],
                            startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: Color(hex: card.colorHex).opacity(0.35), radius: 10, y: 5)
+            in: RoundedRectangle(cornerRadius: 26))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26)
+                .stroke(Color.white.opacity(0.25), lineWidth: 1))
+        .shadow(color: Color(hex: card.colorHex).opacity(0.38), radius: 14, y: 7)
     }
 }
