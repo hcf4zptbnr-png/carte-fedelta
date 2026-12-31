@@ -1,13 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Klarna 风主题：黑白灰 + 品牌色
+/// Klarna 风主题：纯白底、黑白灰 + 品牌色
 enum KTheme {
-    static let bg = Color(red: 0.98, green: 0.98, blue: 0.98)
-    static let card = Color.white
+    static let bg = Color.white
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.07)
     static let gray = Color(red: 0.45, green: 0.45, blue: 0.47)
-    static let lightGray = Color(red: 0.94, green: 0.94, blue: 0.95)
+    static let searchBg = Color(red: 0.95, green: 0.95, blue: 0.96)
     static let purple = Color(red: 0.45, green: 0.25, blue: 0.85)
 }
 
@@ -39,6 +38,7 @@ struct CardsTabView: View {
         return sortedCards.filter {
             $0.storeName.localizedCaseInsensitiveContains(searchText) ||
             $0.cardName.localizedCaseInsensitiveContains(searchText) ||
+            $0.note.localizedCaseInsensitiveContains(searchText) ||
             $0.number.contains(searchText)
         }
     }
@@ -46,41 +46,118 @@ struct CardsTabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(store.cards.count) 张会员卡")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                VStack(alignment: .leading, spacing: 16) {
+                    // Klarna 式大标题 + 右上操作
+                    HStack(alignment: .center) {
+                        Text("Carte fedeltà")
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(KTheme.ink)
                         Spacer()
-                        Text("Carte fedeltà")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(KTheme.gray)
+                        Menu {
+                            Button {
+                                showingScanner = true
+                            } label: {
+                                Label("扫码添加", systemImage: "barcode.viewfinder")
+                            }
+                            if let url = store.exportFileURL() {
+                                ShareLink(item: url) {
+                                    Label("导出备份", systemImage: "square.and.arrow.up")
+                                }
+                            }
+                            Button {
+                                showingImporter = true
+                            } label: {
+                                Label("导入备份", systemImage: "square.and.arrow.down")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(KTheme.ink)
+                                .frame(width: 36, height: 36)
+                        }
+                        Button {
+                            showingAdd = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(KTheme.ink)
+                                .frame(width: 36, height: 36)
+                        }
                     }
-                    .padding(.horizontal, 20)
+
+                    // 浅灰圆角搜索框
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(KTheme.gray)
+                        TextField("Cerca", text: $searchText)
+                            .font(.system(size: 16))
+                            .autocorrectionDisabled()
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(KTheme.gray.opacity(0.6))
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(KTheme.searchBg, in: RoundedRectangle(cornerRadius: 12))
 
                     if store.cards.isEmpty {
-                        ContentUnavailableView {
-                            Label("还没有会员卡", systemImage: "creditcard")
-                        } description: {
-                            Text("点右下角扫码，把超市会员卡加进来。\n卡号只保存在这台手机上，永不上传。")
+                        VStack(spacing: 14) {
+                            Image(systemName: "creditcard")
+                                .font(.system(size: 44, weight: .light))
+                                .foregroundStyle(KTheme.gray)
+                            Text("还没有会员卡")
+                                .font(.headline)
+                                .foregroundStyle(KTheme.ink)
+                            Text("把超市会员卡加进来，结账时点开出示条码。\n卡号只保存在这台手机上，永不上传。")
+                                .font(.subheadline)
+                                .foregroundStyle(KTheme.gray)
+                                .multilineTextAlignment(.center)
+                            Button {
+                                showingScanner = true
+                            } label: {
+                                Label("扫码添加", systemImage: "barcode.viewfinder")
+                                    .font(.headline)
+                                    .padding(.horizontal, 22).padding(.vertical, 13)
+                                    .background(KTheme.ink, in: Capsule())
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.top, 6)
                         }
-                        .padding(.top, 40)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 64)
+                    } else if filtered.isEmpty {
+                        Text("没有找到「\(searchText)」")
+                            .font(.subheadline)
+                            .foregroundStyle(KTheme.gray)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 48)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
-                                            GridItem(.flexible(), spacing: 16)],
-                                  spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14),
+                                            GridItem(.flexible(), spacing: 14)],
+                                  spacing: 14) {
                             ForEach(filtered) { card in
                                 NavigationLink {
                                     CardDetailView(cardID: card.id)
                                 } label: {
-                                    CardTile(card: card)
+                                    BrandCardView(storeName: card.storeName,
+                                                  domain: card.resolvedDomain,
+                                                  colorHex: card.colorHex,
+                                                  note: card.note,
+                                                  isFavorite: card.isFavorite)
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
                                     Button {
                                         store.toggleFavorite(card)
                                     } label: {
-                                        Label(card.isFavorite ? "取消收藏" : "收藏", systemImage: "star")
+                                        Label(card.isFavorite ? "取消收藏" : "收藏",
+                                              systemImage: "star")
                                     }
                                     Button(role: .destructive) {
                                         store.delete(card)
@@ -90,60 +167,15 @@ struct CardsTabView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 20)
                     }
-
-                    Text("会员卡只保存在这台手机上，永不上传。联网仅用于下载和更新公司 logo 图片。")
-                        .font(.caption2)
-                        .foregroundStyle(KTheme.gray.opacity(0.8))
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
                 }
-                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .background(KTheme.bg)
             .task { LogoStore.shared.refreshLogos(for: store.cards) }
-            .navigationTitle("会员卡本卡")
-            .searchable(text: $searchText, prompt: "搜索商店或卡号")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        if let url = store.exportFileURL() {
-                            ShareLink(item: url) {
-                                Label("导出备份", systemImage: "square.and.arrow.up")
-                            }
-                        }
-                        Button {
-                            showingImporter = true
-                        } label: {
-                            Label("导入备份", systemImage: "square.and.arrow.down")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingAdd = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                Button {
-                    showingScanner = true
-                } label: {
-                    Label("扫码添加", systemImage: "barcode.viewfinder")
-                        .font(.headline)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 14)
-                        .background(KTheme.ink, in: Capsule())
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                }
-                .padding(20)
-            }
+            .navigationBarHidden(true)
             .sheet(isPresented: $showingAdd, onDismiss: { scannedValue = nil }) {
                 AddCardView(scannedNumber: scannedValue?.0, scannedKind: scannedValue?.1)
             }
@@ -175,53 +207,5 @@ struct CardsTabView: View {
                 Text(importMessage ?? "")
             }
         }
-    }
-
-}
-
-struct CardTile: View {
-    let card: LoyaltyCard
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            VStack(spacing: 10) {
-                Spacer(minLength: 0)
-                // 正面只有大号高清 logo（白色圆角牌衬托）
-                StoreLogoView(storeName: card.storeName, domain: card.resolvedDomain,
-                              colorHex: card.colorHex,
-                              width: 118, height: 76, cornerRadius: 18)
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-                // 有备注才显示备注，没有就不显示
-                if !card.note.isEmpty {
-                    Text(card.note)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(Color.white.opacity(0.95), in: Capsule())
-                        .foregroundStyle(KTheme.ink)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-
-            if card.isFavorite {
-                Image(systemName: "star.fill")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.95))
-                    .padding(2)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 158)
-        .padding(16)
-        .background(
-            LinearGradient(colors: [Color(hex: card.colorHex),
-                                    Color(hex: card.colorHex).opacity(0.78)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 26))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26)
-                .stroke(Color.white.opacity(0.25), lineWidth: 1))
-        .shadow(color: Color(hex: card.colorHex).opacity(0.38), radius: 14, y: 7)
     }
 }
