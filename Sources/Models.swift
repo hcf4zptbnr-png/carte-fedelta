@@ -68,6 +68,13 @@ enum ItalianStores {
         .init(name: "Acqua & Sapone", cardName: "", colorHex: "#009FE3"),
         .init(name: "Caddy's", cardName: "", colorHex: "#C8102E"),
         .init(name: "Farmacia", cardName: "", colorHex: "#009B77"),
+        .init(name: "PittaRosso", cardName: "", colorHex: "#E4002B"),
+        .init(name: "Alcott", cardName: "", colorHex: "#111111"),
+        .init(name: "Action", cardName: "", colorHex: "#0057A8"),
+        .init(name: "Iperal", cardName: "", colorHex: "#5A4A3A"),
+        .init(name: "Aldi", cardName: "", colorHex: "#00005F"),
+        .init(name: "Penny", cardName: "", colorHex: "#CD071E"),
+        .init(name: "OVS", cardName: "OVS Card", colorHex: "#000000"),
         .init(name: "Altro / 其他", cardName: "", colorHex: "#1F6FEB")
     ]
 }
