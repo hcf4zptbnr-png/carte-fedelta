@@ -18,6 +18,7 @@ targets:
         CFBundleDisplayName: 会员卡本卡
         UILaunchStoryboardName: ""
         NSCameraUsageDescription: 用于扫描会员卡上的条形码，把卡号存到本机。
+        NSLocationWhenInUseUsageDescription: 用于把你附近商店的会员卡排在前面，位置只在本机使用，不上传。
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
