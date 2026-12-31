@@ -22,18 +22,31 @@ struct CardDetailView: View {
             if let card {
                 ScrollView {
                     VStack(spacing: 20) {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             Text(card.storeName)
-                                .font(.title2.bold())
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
                             if !card.cardName.isEmpty {
                                 Text(card.cardName)
-                                    .foregroundStyle(.secondary)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                            if !card.note.isEmpty {
+                                Text(card.note)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(Color.white, in: Capsule())
+                                    .foregroundStyle(KTheme.ink)
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                        .background(Color(hex: card.colorHex).opacity(0.15),
-                                    in: RoundedRectangle(cornerRadius: 16))
+                        .padding(.vertical, 26)
+                        .background(
+                            LinearGradient(colors: [Color(hex: card.colorHex),
+                                                    Color(hex: card.colorHex).opacity(0.82)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 24))
+                        .shadow(color: Color(hex: card.colorHex).opacity(0.35), radius: 12, y: 6)
 
                         if let image = BarcodeImage.make(number: card.number, kind: card.kind) {
                             Image(uiImage: image)
@@ -41,19 +54,17 @@ struct CardDetailView: View {
                                 .interpolation(.none)
                                 .scaledToFit()
                                 .frame(maxHeight: card.kind == .qr ? 280 : 170)
-                                .padding(16)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(Color.secondary.opacity(0.3))
-                                }
+                                .padding(20)
+                                .background(Color.white, in: RoundedRectangle(cornerRadius: 24))
+                                .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
                         } else {
                             Text("条码生成失败，请检查卡号")
                                 .foregroundStyle(.secondary)
                         }
 
                         Text(spaced(card.number))
-                            .font(.system(.title3, design: .monospaced))
+                            .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(KTheme.ink)
                             .textSelection(.enabled)
 
                         Text("结账时把这个条码对准扫描枪即可。屏幕已自动调到最亮。")
@@ -61,18 +72,12 @@ struct CardDetailView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
 
-                        if !card.note.isEmpty {
-                            Text(card.note)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Divider()
 
                         storeLocationSection(card: card)
                     }
-                    .padding()
+                    .padding(20)
                 }
+                .background(KTheme.bg)
                 .navigationTitle(card.storeName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -135,7 +140,8 @@ struct CardDetailView: View {
         let detail = nearby.detailByStore[apiName]
         VStack(alignment: .leading, spacing: 8) {
             Label("最近的 \(card.storeName)", systemImage: "mappin.and.ellipse")
-                .font(.headline)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundStyle(KTheme.ink)
             if let detail {
                 Text(detail.name).font(.subheadline.bold())
                 if let address = detail.address {
@@ -156,8 +162,9 @@ struct CardDetailView: View {
                     Link(destination: url) {
                         Label("Google Maps 导航", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                             .font(.subheadline.bold())
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(KTheme.ink, in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(.white)
                     }
                 }
             } else if let nearest = flyerNearest {
@@ -180,8 +187,9 @@ struct CardDetailView: View {
                     Link(destination: url) {
                         Label("Google Maps 导航", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                             .font(.subheadline.bold())
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(KTheme.ink, in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(.white)
                     }
                 }
             } else if nearby.authorizationDenied {
@@ -200,8 +208,8 @@ struct CardDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Color.secondary.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 16))
+        .background(KTheme.lightGray,
+                    in: RoundedRectangle(cornerRadius: 20))
     }
 
     private func loadStoreLocation(for card: LoyaltyCard) async {
