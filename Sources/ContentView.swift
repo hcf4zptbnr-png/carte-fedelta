@@ -1,6 +1,16 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Klarna 风主题：黑白灰 + 品牌色
+enum KTheme {
+    static let bg = Color(red: 0.98, green: 0.98, blue: 0.98)
+    static let card = Color.white
+    static let ink = Color(red: 0.07, green: 0.07, blue: 0.07)
+    static let gray = Color(red: 0.45, green: 0.45, blue: 0.47)
+    static let lightGray = Color(red: 0.94, green: 0.94, blue: 0.95)
+    static let purple = Color(red: 0.45, green: 0.25, blue: 0.85)
+}
+
 struct ContentView: View {
     var body: some View {
         TabView {
@@ -9,6 +19,7 @@ struct ContentView: View {
             ShoppingListView()
                 .tabItem { Label("待购买", systemImage: "cart") }
         }
+        .tint(KTheme.ink)
     }
 }
 
@@ -47,14 +58,21 @@ struct CardsTabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 18) {
                     if !followedFlyers.isEmpty {
                         FlyerCirclesRow(flyers: followedFlyers)
                     }
 
-                    Text("\(store.cards.count) 张会员卡")
-                        .font(.title3.bold())
-                        .padding(.horizontal)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(store.cards.count) 张会员卡")
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundStyle(KTheme.ink)
+                        Spacer()
+                        Text("Carte fedeltà")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(KTheme.gray)
+                    }
+                    .padding(.horizontal, 20)
 
                     if store.cards.isEmpty {
                         ContentUnavailableView {
@@ -64,9 +82,9 @@ struct CardsTabView: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14),
-                                            GridItem(.flexible(), spacing: 14)],
-                                  spacing: 14) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
+                                            GridItem(.flexible(), spacing: 16)],
+                                  spacing: 16) {
                             ForEach(filtered) { card in
                                 NavigationLink {
                                     CardDetailView(cardID: card.id)
@@ -91,18 +109,19 @@ struct CardsTabView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal)
+                        .padding(.horizontal, 20)
                     }
 
                     Text("优惠数据：Radar Volantini – Prezzi in Vista（prezzinvista.it），仅下载优惠，不上传卡号。点开会员卡才查该店位置。")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
-                        .padding(.top, 8)
+                        .foregroundStyle(KTheme.gray.opacity(0.8))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
                 }
-                .padding(.vertical)
+                .padding(.vertical, 16)
             }
-            .navigationTitle("会员卡包")
+            .background(KTheme.bg)
+            .navigationTitle("会员卡本卡")
             .searchable(text: $searchText, prompt: "搜索商店或卡号")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -137,9 +156,9 @@ struct CardsTabView: View {
                         .font(.headline)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
-                        .background(Color.accentColor, in: Capsule())
+                        .background(KTheme.ink, in: Capsule())
                         .foregroundStyle(.white)
-                        .shadow(radius: 6, y: 3)
+                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
                 }
                 .padding(20)
             }
@@ -190,46 +209,73 @@ struct CardTile: View {
     let flyer: Flyer?
 
     var body: some View {
-        VStack(spacing: 8) {
-            if let logo = flyer?.logoUrl, let url = URL(string: logo) {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    Text(card.storeName).font(.headline)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                // 左上白色 logo 圆角块
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.white)
+                        .frame(width: 52, height: 40)
+                    if let logo = flyer?.logoUrl, let url = URL(string: logo) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            Text(String(card.storeName.prefix(1)))
+                                .font(.headline.bold())
+                                .foregroundStyle(Color(hex: card.colorHex))
+                        }
+                        .frame(width: 44, height: 32)
+                    } else {
+                        Text(String(card.storeName.prefix(1)))
+                            .font(.headline.bold())
+                            .foregroundStyle(Color(hex: card.colorHex))
+                    }
                 }
-                .frame(height: 44)
-            } else {
-                Text(card.storeName)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(height: 44)
+                Spacer()
+                if card.isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.95))
+                }
             }
+
+            Spacer(minLength: 14)
+
+            Text(card.storeName)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             HStack(spacing: 6) {
                 if !card.note.isEmpty {
                     Text(card.note)
-                        .font(.caption2.bold())
+                        .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.white.opacity(0.9), in: Capsule())
-                        .foregroundStyle(.black)
+                        .background(Color.white, in: Capsule())
+                        .foregroundStyle(KTheme.ink)
+                        .lineLimit(1)
                 }
                 if let flyer, let offers = flyer.offers, offers > 0 {
-                    Text("🏷 \(offers) 优惠")
-                        .font(.caption2)
+                    Text("\(offers) 个优惠")
+                        .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.black.opacity(0.25), in: Capsule())
+                        .background(Color.white.opacity(0.92), in: Capsule())
+                        .foregroundStyle(KTheme.ink)
+                        .lineLimit(1)
                 }
             }
             .frame(height: 20)
-
+            .padding(.top, 6)
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
-        .padding(.horizontal, 10)
-        .background(Color(hex: card.colorHex),
-                    in: RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 132)
+        .padding(16)
+        .background(
+            LinearGradient(colors: [Color(hex: card.colorHex),
+                                    Color(hex: card.colorHex).opacity(0.82)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 20))
+        .shadow(color: Color(hex: card.colorHex).opacity(0.35), radius: 10, y: 5)
     }
 }
