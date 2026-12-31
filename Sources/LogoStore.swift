@@ -13,10 +13,25 @@ final class LogoStore: ObservableObject {
     /// logo 更新后递增，驱动界面刷新。
     @Published private(set) var version = 0
 
+    /// 缓存版本：旧版可能抓到 og:image 宣传照片（如 Esselunga 被子图），
+    /// 版本升级时清空旧缓存重新抓取，避免错误图片残留。
+    private static let cacheVersion = 2
+
     private var memoryCache: [String: UIImage] = [:]
     private var styleCache: [String: LogoStyle] = [:]
     private var inFlight: Set<String> = []
     private let staleInterval: TimeInterval = 7 * 24 * 3600
+
+    private init() {
+        let key = "logoCacheVersion"
+        if UserDefaults.standard.integer(forKey: key) < Self.cacheVersion {
+            let docs = FileManager.default.urls(for: .documentDirectory,
+                                                in: .userDomainMask)[0]
+            let dir = docs.appendingPathComponent("logos", isDirectory: true)
+            try? FileManager.default.removeItem(at: dir)
+            UserDefaults.standard.set(Self.cacheVersion, forKey: key)
+        }
+    }
 
     private var logosDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -159,9 +174,27 @@ struct LogoStyle {
         }
         let transparentRatio = Double(transparent) / Double(side * side)
         let avgLum = opaque > 0 ? lumSum / Double(opaque) : 0
+        // 不透明像素平均色（判断 logo 本身颜色与品牌色是否撞色）
+        var avgR = 0.0, avgG = 0.0, avgB = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let a = Double(pixels[i + 3]) / 255
+            guard a >= 0.15 else { continue }
+            avgR += min(1, Double(pixels[i]) / 255 / max(a, 0.01))
+            avgG += min(1, Double(pixels[i + 1]) / 255 / max(a, 0.01))
+            avgB += min(1, Double(pixels[i + 2]) / 255 / max(a, 0.01))
+        }
+        if opaque > 0 {
+            avgR /= Double(opaque); avgG /= Double(opaque); avgB /= Double(opaque)
+        }
         if transparentRatio > 0.15 {
-            // 透明底 logo：本身偏白（白色版 logo）就放品牌色卡面，否则放白卡面最清晰
-            if avgLum > 0.82 {
+            // 透明底 logo：整卡同色铺满。logo 偏白或与品牌色不撞色 -> 品牌色卡面；
+            // logo 本身就是品牌色（如红 logo 配红卡面会看不见）-> 整卡白色，仍是一色融合。
+            var br: CGFloat = 0, bg2: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
+            UIColor(brandColor).getRed(&br, green: &bg2, blue: &bb, alpha: &ba)
+            let dist = abs(avgR - Double(br)) + abs(avgG - Double(bg2))
+                + abs(avgB - Double(bb))
+            let lumClash = abs(avgLum - brandColor.luminance) < 0.18
+            if avgLum > 0.82 || (dist > 0.55 && !lumClash) {
                 return LogoStyle(background: brandColor,
                                  isDarkBackground: brandColor.luminance < 0.6,
                                  hasTransparency: true)
@@ -169,16 +202,33 @@ struct LogoStyle {
             return LogoStyle(background: .white, isDarkBackground: false,
                              hasTransparency: true)
         }
-        // 不透明：用四角平均色做卡面，和 logo 无缝融为一体
-        let corners = [0, side - 1, (side - 1) * side, side * side - 1]
-        var r = 0.0, g = 0.0, b = 0.0
-        for c in corners {
-            r += Double(pixels[c * 4]) / 255
-            g += Double(pixels[c * 4 + 1]) / 255
-            b += Double(pixels[c * 4 + 2]) / 255
+        // 不透明：取四边像素的众数色（量化后最常见）做卡面，
+        // 整卡同色延展铺满，和 logo 背景无缝一体，不出现两色边框。
+        var counts: [Int: (n: Int, r: Double, g: Double, b: Double)] = [:]
+        func sampleEdge(_ idx: Int) {
+            let r = Double(pixels[idx * 4]) / 255
+            let g = Double(pixels[idx * 4 + 1]) / 255
+            let b = Double(pixels[idx * 4 + 2]) / 255
+            let key = (Int(r * 15) << 8) | (Int(g * 15) << 4) | Int(b * 15)
+            var e = counts[key] ?? (0, 0, 0, 0)
+            e.n += 1; e.r += r; e.g += g; e.b += b
+            counts[key] = e
         }
-        let bg = Color(red: r / 4, green: g / 4, blue: b / 4)
-        return LogoStyle(background: bg, isDarkBackground: bg.luminance < 0.6,
+        for x in 0..<side {
+            sampleEdge(x)                          // 上边
+            sampleEdge((side - 1) * side + x)      // 下边
+            sampleEdge(x * side)                   // 左边
+            sampleEdge(x * side + side - 1)        // 右边
+        }
+        if let top = counts.values.max(by: { $0.n < $1.n }), top.n > 0 {
+            let bg = Color(red: top.r / Double(top.n),
+                           green: top.g / Double(top.n),
+                           blue: top.b / Double(top.n))
+            return LogoStyle(background: bg, isDarkBackground: bg.luminance < 0.6,
+                             hasTransparency: false)
+        }
+        return LogoStyle(background: brandColor,
+                         isDarkBackground: brandColor.luminance < 0.6,
                          hasTransparency: false)
     }
 }
@@ -200,12 +250,41 @@ enum LogoFetcher {
     nonisolated static func score(of image: UIImage) -> Double {
         let w = Double(image.pixelWidth), h = Double(image.pixelHeight)
         guard w >= 16, h >= 16 else { return 0 }
+        // icon 类图片不会超过 1024px；更大基本是宣传照片/横幅，直接拒绝
+        guard w <= 1024, h <= 1024 else { return 0 }
+        let aspect = w / h
+        // 过宽/过高是横幅或照片特征，拒绝（真 logo/icon 宽高比在 0.4-3.5 内）
+        guard aspect <= 3.5, aspect >= 0.4 else { return 0 }
+        // 照片特征：颜色极杂。缩到 32x32 量化计数，icon 通常几十色，照片几百色。
+        if isPhotoLike(image) { return 0 }
         var s = min(w / 420, h / 192)
         s = min(s, 2)
-        // 过宽/过高的图多半是横幅广告，扣分
-        let aspect = w / h
-        if aspect > 5 || aspect < 0.2 { s *= 0.4 }
         return s + min(w * h, 512 * 512) / (512 * 512) * 0.05
+    }
+
+    /// 照片检测：32x32 采样、每通道 4bit 量化后数 distinct 颜色。
+    /// logo/icon 是扁平色块（通常 <120 色），照片（被子/商品图）颜色几百种。
+    nonisolated static func isPhotoLike(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return false }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let ctx = CGContext(data: &pixels, width: side, height: side,
+                                  bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var colors = Set<Int>()
+        var opaque = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            guard pixels[i + 3] > 40 else { continue }
+            opaque += 1
+            let key = (Int(pixels[i]) >> 4) << 8
+                | (Int(pixels[i + 1]) >> 4) << 4
+                | (Int(pixels[i + 2]) >> 4)
+            colors.insert(key)
+        }
+        return opaque > side * side / 2 && colors.count > 220
     }
 
     nonisolated static func fetchBestLogo(domain: String) async -> Data? {
@@ -216,7 +295,8 @@ enum LogoFetcher {
                 if let u = URL(string: "https://\(host)\(path)") { candidates.append(u) }
             }
         }
-        // 2) 官网首页 HTML：link icon / apple-touch-icon / manifest / og:image / 头部 logo img
+        // 2) 官网首页 HTML：只取 link icon / apple-touch-icon / manifest icons
+        //    （绝不取 og:image 和头部 img，那是宣传照片/横幅，不是 logo）
         candidates += await homepageCandidates(domain: domain)
         // 3) 第三方回退源
         for s in ["https://logos.hunter.io/\(domain)",
@@ -279,26 +359,6 @@ enum LogoFetcher {
                 } else if rel.contains("icon"), !href.lowercased().hasSuffix(".svg") {
                     urls.append(url)
                 }
-            }
-            for tag in tags(in: html, name: "meta") {
-                let prop = (attr(tag, "property") ?? attr(tag, "name") ?? "").lowercased()
-                if prop == "og:image", let content = attr(tag, "content"),
-                   let url = URL(string: content, relativeTo: home)?.absoluteURL {
-                    urls.append(url)
-                }
-            }
-            // 头部 logo 图片（src/alt/class 含 logo 的 img，非 svg）
-            for tag in tags(in: html, name: "img") {
-                let src = attr(tag, "src") ?? attr(tag, "data-src") ?? ""
-                let hint = (src + " " + (attr(tag, "alt") ?? "") + " "
-                            + (attr(tag, "class") ?? "")).lowercased()
-                guard hint.contains("logo"), !src.isEmpty,
-                      !src.hasPrefix("data:"),
-                      !src.lowercased().contains(".svg"),
-                      let url = URL(string: src, relativeTo: home)?.absoluteURL
-                else { continue }
-                urls.append(url)
-                if urls.count > 30 { break }
             }
             if let manifestURL,
                let mdata = await fetch(manifestURL, accept: "application/json"),
@@ -368,8 +428,10 @@ struct BrandCardView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .padding(.horizontal, style.hasTransparency ? 34 : 10)
-                    .padding(.vertical, style.hasTransparency ? 22 : 8)
+                    // 不透明 logo 不留边距，卡面已是其边缘同色，整卡融合一体；
+                    // 透明底 logo 在同色卡面上居中留白。
+                    .padding(.horizontal, style.hasTransparency ? 34 : 0)
+                    .padding(.vertical, style.hasTransparency ? 22 : 0)
             } else {
                 BrandWordmarkView(
                     text: preset?.displayWordmark ?? storeName,
@@ -475,19 +537,22 @@ struct StoreLogoView: View {
     @ObservedObject private var logos = LogoStore.shared
 
     var body: some View {
+        let style = logos.style(for: domain, brandColorHex: colorHex)
         ZStack {
+            // 与卡面一致：同色背景铺满，logo 融合一体，不用白色方块牌
             RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(Color.white)
+                .fill(style.background)
                 .overlay(RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(Color.black.opacity(0.06), lineWidth: 1))
-            if let image = logos.cachedImage(for: domain) {
+            if let image = logos.cachedImage(for: domain),
+               image.pixelWidth >= 64 {
                 Image(uiImage: image)
                     .resizable().scaledToFit()
-                    .padding(3)
+                    .padding(style.hasTransparency ? 3 : 0)
             } else {
                 Text(String(storeName.prefix(1)).uppercased())
                     .font(.subheadline.bold())
-                    .foregroundStyle(Color(hex: colorHex))
+                    .foregroundStyle(style.isDarkBackground ? .white : Color(hex: colorHex))
             }
         }
         .frame(width: width, height: height)
