@@ -9,6 +9,9 @@ targets:
     platform: iOS
     sources:
       - Sources
+    preBuildScripts:
+      - name: Generate App Icon
+        script: python3 generate_icon.py
     info:
       path: Sources/Info.plist
       properties:
