@@ -248,3 +248,63 @@ struct ShoppingListView: View {
         }
     }
 }
+
+/// 附近 50km 商店列表：地址、开门时间、Google 导航
+struct NearbyStoresSection: View {
+    let flyers: [Flyer]
+
+    private var sorted: [Flyer] {
+        flyers.sorted { ($0.distanceKm ?? .infinity) < ($1.distanceKm ?? .infinity) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("附近 50km 商店")
+                .font(.title3.bold())
+                .padding(.horizontal)
+            ForEach(sorted.prefix(20)) { flyer in
+                HStack(spacing: 12) {
+                    if let logo = flyer.logoUrl, let url = URL(string: logo) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: { Color.gray.opacity(0.15) }
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(flyer.nearestStore?.name ?? flyer.store)
+                            .font(.subheadline.bold()).lineLimit(1)
+                        if let address = flyer.nearestStore?.address {
+                            Text(address).font(.caption)
+                                .foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        HStack(spacing: 8) {
+                            if let d = flyer.distanceKm {
+                                Text(String(format: "%.1f km", d))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let hours = flyer.nearestStore?.openingHours {
+                                Text(hours).font(.caption)
+                                    .foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    Spacer()
+                    if let lat = flyer.nearestStore?.latitude,
+                       let lng = flyer.nearestStore?.longitude,
+                       let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)") {
+                        Link(destination: url) {
+                            Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                                .font(.title2)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal)
+            }
+        }
+    }
+}
