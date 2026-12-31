@@ -76,12 +76,15 @@ final class LogoStore: ObservableObject {
 
     private func download(domain: String) async {
         defer { inFlight.remove(domain) }
-        // Clearbit Logo API 已于 2025-12 停服，改用免 key 替代源链
+        // Clearbit Logo API 已于 2025-12 停服。改从多个免 key 源下载，
+        // 挑像素尺寸最大的一张（拒绝 SVG，UIImage 无法解码），保证高清。
         let candidates = [
-            "https://miromiro.app/logo/\(domain)",
             "https://logos.hunter.io/\(domain)",
-            "https://www.google.com/s2/favicons?domain=\(domain)&sz=256"
+            "https://icons.duckduckgo.com/ip3/\(domain).ico",
+            "https://www.google.com/s2/favicons?domain=\(domain)&sz=256",
+            "https://www.google.com/s2/favicons?domain=\(domain)&sz=128"
         ]
+        var best: (data: Data, image: UIImage, pixels: CGFloat)?
         for candidate in candidates {
             guard let url = URL(string: candidate) else { continue }
             var request = URLRequest(url: url)
@@ -89,17 +92,24 @@ final class LogoStore: ObservableObject {
             guard let (data, response) = try? await URLSession.shared.data(for: request),
                   let http = response as? HTTPURLResponse, http.statusCode == 200,
                   data.count > 200, let image = UIImage(data: data) else { continue }
+            let pixels = image.size.width * image.scale * image.size.height * image.scale
+            if best == nil || pixels > best!.pixels {
+                best = (data, image, pixels)
+            }
+            // 已拿到足够高清的就不用再试后面的源
+            if image.size.width * image.scale >= 256 { break }
+        }
+        if let best {
             let file = fileURL(for: domain)
             let old = try? Data(contentsOf: file)
-            if old != data {
-                try? data.write(to: file, options: .atomic)
-                memoryCache[domain] = image
+            if old != best.data {
+                try? best.data.write(to: file, options: .atomic)
+                memoryCache[domain] = best.image
                 version += 1
             } else {
-                // 内容没变，只刷新时间戳，7 天后再查
                 try? FileManager.default.setAttributes(
                     [.modificationDate: Date()], ofItemAtPath: file.path)
-                if memoryCache[domain] == nil { memoryCache[domain] = image }
+                if memoryCache[domain] == nil { memoryCache[domain] = best.image }
             }
             return
         }
