@@ -25,88 +25,79 @@ struct LoyaltyCard: Identifiable, Codable, Equatable {
     var note: String = ""
     var isFavorite: Bool = false
     var createdAt: Date = Date()
+    /// 官网域名，仅用于下载公司 logo；旧数据没有此字段时按店名自动匹配。
+    var domain: String = ""
+
+    /// 实际用于下载 logo 的域名：优先卡上存的，其次按店名查名单。
+    var resolvedDomain: String {
+        let own = LogoStore.sanitizeDomain(domain)
+        if !own.isEmpty { return own }
+        return ItalianStores.domain(forStoreName: storeName)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, storeName, cardName, number, kind, colorHex, note, isFavorite, createdAt, domain
+    }
+
+    init(storeName: String, number: String) {
+        self.storeName = storeName
+        self.number = number
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        storeName = try c.decode(String.self, forKey: .storeName)
+        cardName = try c.decodeIfPresent(String.self, forKey: .cardName) ?? ""
+        number = try c.decode(String.self, forKey: .number)
+        kind = try c.decodeIfPresent(BarcodeKind.self, forKey: .kind) ?? .ean13
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#1F6FEB"
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        domain = try c.decodeIfPresent(String.self, forKey: .domain) ?? ""
+    }
 }
 
 struct StorePreset: Identifiable, Hashable {
     var name: String
     var cardName: String
     var colorHex: String
+    var domain: String
     var id: String { name }
 }
 
 enum ItalianStores {
-    static let presets: [StorePreset] = [
-        .init(name: "Esselunga", cardName: "Fìdaty Card", colorHex: "#E4002B"),
-        .init(name: "Coop", cardName: "Carta Socio Coop", colorHex: "#E31837"),
-        .init(name: "Conad", cardName: "Carta Insieme", colorHex: "#E2001A"),
-        .init(name: "Carrefour", cardName: "Carrefour Club", colorHex: "#004B9B"),
-        .init(name: "Lidl", cardName: "Lidl Plus", colorHex: "#0050AA"),
-        .init(name: "Eurospin", cardName: "", colorHex: "#FFD200"),
-        .init(name: "MD", cardName: "", colorHex: "#F26522"),
-        .init(name: "Pam / Panorama", cardName: "Carta Pam", colorHex: "#009444"),
-        .init(name: "Iper", cardName: "Carta Vantaggi", colorHex: "#ED1C24"),
-        .init(name: "Bennet", cardName: "Bennet Club", colorHex: "#C8102E"),
-        .init(name: "Despar / Eurospar / Interspar", cardName: "", colorHex: "#009B3A"),
-        .init(name: "Crai", cardName: "Carta Più Crai", colorHex: "#E30613"),
-        .init(name: "Sigma", cardName: "", colorHex: "#005CA9"),
-        .init(name: "Tigros", cardName: "", colorHex: "#F39200"),
-        .init(name: "Basko", cardName: "Carta Basko", colorHex: "#007A3D"),
-        .init(name: "Famila / A&O", cardName: "", colorHex: "#E2001A"),
-        .init(name: "Unes / U2", cardName: "", colorHex: "#FF6B00"),
-        .init(name: "Il Gigante", cardName: "", colorHex: "#D22630"),
-        .init(name: "Dok / Famila Market", cardName: "", colorHex: "#0057A8"),
-        .init(name: "Eataly", cardName: "", colorHex: "#7A1E2B"),
-        .init(name: "NaturaSì", cardName: "", colorHex: "#4C7A34"),
-        .init(name: "Decathlon", cardName: "", colorHex: "#0082C3"),
-        .init(name: "IKEA", cardName: "IKEA Family", colorHex: "#0058A3"),
-        .init(name: "Leroy Merlin", cardName: "", colorHex: "#78BE20"),
-        .init(name: "MediaWorld", cardName: "MediaWorld Club", colorHex: "#DF0000"),
-        .init(name: "Unieuro", cardName: "", colorHex: "#E30613"),
-        .init(name: "Sephora", cardName: "Beauty Insider", colorHex: "#000000"),
-        .init(name: "Douglas", cardName: "Douglas Card", colorHex: "#003A3A"),
-        .init(name: "Tigotà", cardName: "", colorHex: "#E6007E"),
-        .init(name: "Acqua & Sapone", cardName: "", colorHex: "#009FE3"),
-        .init(name: "Caddy's", cardName: "", colorHex: "#C8102E"),
-        .init(name: "Farmacia", cardName: "", colorHex: "#009B77"),
-        .init(name: "PittaRosso", cardName: "", colorHex: "#E4002B"),
-        .init(name: "Alcott", cardName: "", colorHex: "#111111"),
-        .init(name: "Action", cardName: "", colorHex: "#0057A8"),
-        .init(name: "Iperal", cardName: "", colorHex: "#5A4A3A"),
-        .init(name: "Aldi", cardName: "", colorHex: "#00005F"),
-        .init(name: "Penny", cardName: "", colorHex: "#CD071E"),
-        .init(name: "OVS", cardName: "OVS Card", colorHex: "#000000"),
-        .init(name: "Carrefour Express", cardName: "", colorHex: "#004B9B"),
-        .init(name: "Conad City", cardName: "", colorHex: "#E2001A"),
-        .init(name: "Todis", cardName: "", colorHex: "#E30613"),
-        .init(name: "In's Mercato", cardName: "", colorHex: "#FFD200"),
-        .init(name: "Prix Quality", cardName: "", colorHex: "#009444"),
-        .init(name: "Selex / A&O", cardName: "", colorHex: "#005CA9"),
-        .init(name: "Viaggiator Goloso (Unes)", cardName: "", colorHex: "#7A1E2B"),
-        .init(name: "Bio c' Bon", cardName: "", colorHex: "#4C7A34"),
-        .init(name: "dm", cardName: "", colorHex: "#002D5A"),
-        .init(name: "Müller", cardName: "", colorHex: "#E30613"),
-        .init(name: "Pinalli", cardName: "", colorHex: "#000000"),
-        .init(name: "KIKO Milano", cardName: "", colorHex: "#111111"),
-        .init(name: "Upim", cardName: "", colorHex: "#E4002B"),
-        .init(name: "Terranova", cardName: "", colorHex: "#000000"),
-        .init(name: "Bata", cardName: "Bata Club", colorHex: "#E4002B"),
-        .init(name: "Deichmann", cardName: "", colorHex: "#009444"),
-        .init(name: "Cisalfa Sport", cardName: "", colorHex: "#E30613"),
-        .init(name: "Euronics", cardName: "", colorHex: "#0057A8"),
-        .init(name: "Trony", cardName: "", colorHex: "#E30613"),
-        .init(name: "Expert", cardName: "", colorHex: "#E2001A"),
-        .init(name: "Tecnomat (Bricoman)", cardName: "", colorHex: "#F39200"),
-        .init(name: "OBI", cardName: "", colorHex: "#F26522"),
-        .init(name: "Maisons du Monde", cardName: "", colorHex: "#5A4A3A"),
-        .init(name: "Primark", cardName: "", colorHex: "#00A9CE"),
-        .init(name: "Uniqlo", cardName: "", colorHex: "#E60012"),
-        .init(name: "Calzedonia", cardName: "", colorHex: "#000000"),
-        .init(name: "Intimissimi", cardName: "", colorHex: "#000000"),
-        .init(name: "Tezenis", cardName: "", colorHex: "#E6007E"),
-        .init(name: "Yamamay", cardName: "", colorHex: "#E4002B"),
-        .init(name: "Mango", cardName: "", colorHex: "#111111"),
-        .init(name: "Altro / 其他", cardName: "", colorHex: "#1F6FEB")
+    static let customName = "Altro / 其他"
+
+    /// 旧版本合并名称 -> 新名单单独公司名，保证已有卡自动补 logo。
+    static let aliases: [String: String] = [
+        "Famila / A&O": "Famila",
+        "Selex / A&O": "Selex",
+        "Pam / Panorama": "Pam",
+        "Despar / Eurospar / Interspar": "Despar",
+        "Unes / U2": "Unes",
+        "Dok / Famila Market": "Dok",
+        "Viaggiator Goloso (Unes)": "Viaggiator Goloso",
+        "Tecnomat (Bricoman)": "Tecnomat",
+        "Cisalfa": "Cisalfa Sport",
+        "KIKO": "KIKO Milano",
+        "In's": "In's Mercato",
+        "Prix": "Prix Quality",
+        "Gigante": "Il Gigante"
     ]
+
+    static func preset(forStoreName name: String) -> StorePreset? {
+        let target = aliases[name] ?? name
+        if let exact = presets.first(where: { $0.name == target }) { return exact }
+        return presets.first {
+            $0.name.localizedCaseInsensitiveCompare(target) == .orderedSame
+        }
+    }
+
+    static func domain(forStoreName name: String) -> String {
+        preset(forStoreName: name)?.domain ?? ""
+    }
 }
 
 extension Color {
