@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import CoreLocation
+import MapKit
 
 /// Klarna 风主题：纯白底、黑白灰 + 品牌色
 enum KTheme {
@@ -25,11 +27,18 @@ struct CardsTabView: View {
     @State private var showingImporter = false
     @State private var importMessage: String?
     @State private var scannedValue: (String, BarcodeKind)?
+    @StateObject private var sorter = LocationSorter()
 
     private var sortedCards: [LoyaltyCard] {
-        store.cards.sorted {
-            if $0.isFavorite != $1.isFavorite { return $0.isFavorite }
-            return $0.storeName.localizedCaseInsensitiveCompare($1.storeName) == .orderedAscending
+        store.cards.sorted { a, b in
+            // 离最近门店越近排越前；查不到距离的排后面
+            let da = sorter.distance(forStore: a.storeName)
+            let db = sorter.distance(forStore: b.storeName)
+            if let da, let db, da != db { return da < db }
+            if da != nil, db == nil { return true }
+            if da == nil, db != nil { return false }
+            if a.isFavorite != b.isFavorite { return a.isFavorite }
+            return a.storeName.localizedCaseInsensitiveCompare(b.storeName) == .orderedAscending
         }
     }
 
@@ -174,7 +183,13 @@ struct CardsTabView: View {
                 .padding(.bottom, 24)
             }
             .background(KTheme.bg)
-            .task { LogoStore.shared.refreshLogos(for: store.cards) }
+            .task {
+                LogoStore.shared.refreshLogos(for: store.cards)
+                sorter.start(storeNames: store.cards.map(\.storeName))
+            }
+            .onChange(of: store.cards.count) { _, _ in
+                sorter.start(storeNames: store.cards.map(\.storeName))
+            }
             .navigationBarHidden(true)
             .sheet(isPresented: $showingAdd, onDismiss: { scannedValue = nil }) {
                 AddCardView(scannedNumber: scannedValue?.0, scannedKind: scannedValue?.1)
@@ -207,5 +222,93 @@ struct CardsTabView: View {
                 Text(importMessage ?? "")
             }
         }
+    }
+}
+
+
+/// 定位排序：请求 when-in-use 权限，拿到位置后按每张卡公司名查最近门店距离。
+/// 位置只在本机使用、不上传；未授权/失败时距离为空，首页保持原排序。
+@MainActor
+final class LocationSorter: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published private(set) var distances: [String: Double] = [:]
+    private let manager = CLLocationManager()
+    private var storeNames: [String] = []
+    private var searching = false
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func distance(forStore name: String) -> Double? { distances[name] }
+
+    func start(storeNames names: [String]) {
+        storeNames = Array(Set(names)).filter { !$0.isEmpty }
+        guard !storeNames.isEmpty else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        default:
+            break // 未授权：保持原排序，不打扰
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            let status = manager.authorizationStatus
+            if status == .authorizedWhenInUse || status == .authorizedAlways {
+                manager.requestLocation()
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager,
+                                     didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        Task { @MainActor in await searchDistances(from: location) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager,
+                                     didFailWithError error: Error) {
+        // 定位失败：保持原排序
+    }
+
+    private func searchDistances(from location: CLLocation) async {
+        guard !searching else { return }
+        searching = true
+        defer { searching = false }
+        let names = storeNames
+        var result: [String: Double] = [:]
+        await withTaskGroup(of: (String, Double?).self) { group in
+            for name in names {
+                group.addTask {
+                    (name, await Self.nearestDistance(storeName: name, from: location))
+                }
+            }
+            for await (name, distance) in group {
+                if let distance { result[name] = distance }
+            }
+        }
+        if !result.isEmpty { distances = result }
+    }
+
+    nonisolated private static func nearestDistance(storeName: String,
+                                                    from location: CLLocation) async -> Double? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = storeName
+        request.region = MKCoordinateRegion(
+            center: location.coordinate,
+            latitudinalMeters: 100_000,
+            longitudinalMeters: 100_000)
+        guard let response = try? await MKLocalSearch(request: request).start() else {
+            return nil
+        }
+        return response.mapItems
+            .map { $0.placemark.location?.distance(from: location) ?? .infinity }
+            .filter { $0 <= 50_000 }
+            .min()
     }
 }
