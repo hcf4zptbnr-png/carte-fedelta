@@ -24,6 +24,13 @@ struct AddCardView: View {
         isCustom ? customStoreName.trimmingCharacters(in: .whitespaces)
                  : presetName
     }
+    private var previewDomain: String {
+        if isCustom { return LogoStore.sanitizeDomain(customDomain) }
+        return ItalianStores.presets.first { $0.name == presetName }?.domain ?? ""
+    }
+    private var previewColorHex: String {
+        ItalianStores.presets.first { $0.name == presetName }?.colorHex ?? "#1F6FEB"
+    }
     private var canSave: Bool {
         !storeName.isEmpty && !number.trimmingCharacters(in: .whitespaces).isEmpty
     }
@@ -31,6 +38,14 @@ struct AddCardView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    BrandCardView(storeName: storeName.isEmpty ? "会员卡" : storeName,
+                                  domain: previewDomain,
+                                  colorHex: previewColorHex,
+                                  note: note.trimmingCharacters(in: .whitespaces))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                }
                 Section("商店") {
                     NavigationLink {
                         StorePickerView(selection: $presetName)
@@ -202,6 +217,7 @@ struct StorePickerView: View {
                 Section(section.letter) {
                     ForEach(section.stores) { preset in
                         row(name: preset.name, colorHex: preset.colorHex,
+                            domain: preset.domain,
                             selected: selection == preset.name) {
                             selection = preset.name
                             dismiss()
@@ -211,6 +227,7 @@ struct StorePickerView: View {
             }
             Section {
                 row(name: ItalianStores.customName, colorHex: "#1F6FEB",
+                    domain: "",
                     selected: selection == ItalianStores.customName) {
                     selection = ItalianStores.customName
                     dismiss()
@@ -224,18 +241,13 @@ struct StorePickerView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func row(name: String, colorHex: String, selected: Bool,
+    private func row(name: String, colorHex: String, domain: String, selected: Bool,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(hex: colorHex))
-                        .frame(width: 36, height: 36)
-                    Text(String(name.prefix(1)).uppercased())
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.white)
-                }
+                StoreLogoView(storeName: name, domain: domain, colorHex: colorHex,
+                              width: 48, height: 34, cornerRadius: 8,
+                              autoDownload: false)
                 Text(name)
                     .foregroundStyle(.primary)
                 Spacer()
