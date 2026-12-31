@@ -14,7 +14,6 @@ struct ContentView: View {
 
 struct CardsTabView: View {
     @EnvironmentObject private var store: CardStore
-    @StateObject private var nearby = NearbyStoreFinder()
     @State private var showingAdd = false
     @State private var showingScanner = false
     @State private var searchText = ""
@@ -29,15 +28,8 @@ struct CardsTabView: View {
         return flyers.filter { myStores.contains($0.store) }
     }
 
-    private func distance(for card: LoyaltyCard) -> Double {
-        let api = StoreNameMap.apiName(for: card.storeName)
-        return nearby.nearestByStore[api]?.distance ?? .infinity
-    }
-
     private var sortedCards: [LoyaltyCard] {
         store.cards.sorted {
-            let d0 = distance(for: $0), d1 = distance(for: $1)
-            if d0 != d1 { return d0 < d1 }
             if $0.isFavorite != $1.isFavorite { return $0.isFavorite }
             return $0.storeName.localizedCaseInsensitiveCompare($1.storeName) == .orderedAscending
         }
@@ -52,37 +44,12 @@ struct CardsTabView: View {
         }
     }
 
-    private var nearestCard: LoyaltyCard? {
-        guard let first = sortedCards.first, distance(for: first) < 500 else { return nil }
-        return first
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !followedFlyers.isEmpty {
                         FlyerCirclesRow(flyers: followedFlyers)
-                    }
-
-                    if let nearestCard {
-                        NavigationLink {
-                            CardDetailView(cardID: nearestCard.id)
-                        } label: {
-                            HStack {
-                                Image(systemName: "location.fill")
-                                Text("你好像在 \(nearestCard.storeName) 附近，点这里出示会员卡")
-                                    .font(.subheadline.bold())
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                            }
-                            .padding()
-                            .background(Color.purple.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 14))
-                            .foregroundStyle(.primary)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal)
                     }
 
                     Text("\(store.cards.count) 张会员卡")
@@ -105,7 +72,6 @@ struct CardsTabView: View {
                                     CardDetailView(cardID: card.id)
                                 } label: {
                                     CardTile(card: card,
-                                             distance: distance(for: card),
                                              flyer: followedFlyers.first {
                                                  $0.store == StoreNameMap.apiName(for: card.storeName)
                                              })
@@ -128,11 +94,7 @@ struct CardsTabView: View {
                         .padding(.horizontal)
                     }
 
-                    if !flyers.isEmpty {
-                        NearbyStoresSection(flyers: flyers)
-                    }
-
-                    Text("优惠数据：Radar Volantini – Prezzi in Vista（prezzinvista.it），仅下载优惠，不上传卡号。定位只在本地计算附近商店。")
+                    Text("优惠数据：Radar Volantini – Prezzi in Vista（prezzinvista.it），仅下载优惠，不上传卡号。点开会员卡才查该店位置。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -211,37 +173,20 @@ struct CardsTabView: View {
             } message: {
                 Text(importMessage ?? "")
             }
-            .task {
-                nearby.refresh(storeNames: store.cards.map {
-                    StoreNameMap.apiName(for: $0.storeName)
-                })
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                let loc = nearby.currentLocation
-                if let fetched = try? await OffersAPI.fetchFlyers(
-                    latitude: loc?.coordinate.latitude,
-                    longitude: loc?.coordinate.longitude) {
-                    flyers = fetched
-                }
-            }
-            .refreshable {
-                nearby.refresh(storeNames: store.cards.map {
-                    StoreNameMap.apiName(for: $0.storeName)
-                })
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                let loc = nearby.currentLocation
-                if let fetched = try? await OffersAPI.fetchFlyers(
-                    latitude: loc?.coordinate.latitude,
-                    longitude: loc?.coordinate.longitude) {
-                    flyers = fetched
-                }
-            }
+            .task { await loadFlyers() }
+            .refreshable { await loadFlyers() }
+        }
+    }
+
+    private func loadFlyers() async {
+        if let fetched = try? await OffersAPI.fetchFlyers() {
+            flyers = fetched
         }
     }
 }
 
 struct CardTile: View {
     let card: LoyaltyCard
-    let distance: Double
     let flyer: Flyer?
 
     var body: some View {
@@ -278,13 +223,6 @@ struct CardTile: View {
             }
             .frame(height: 20)
 
-            if distance.isFinite {
-                Text(distance < 1000
-                     ? "\(Int(distance)) m"
-                     : String(format: "%.1f km", distance / 1000))
-                    .font(.caption2)
-                    .opacity(0.85)
-            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
