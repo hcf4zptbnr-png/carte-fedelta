@@ -24,7 +24,7 @@ final class LogoStore: ObservableObject {
     }
 
     /// 把用户输入的网址/域名整理成纯域名，如 https://www.esselunga.it/x -> esselunga.it
-    static func sanitizeDomain(_ raw: String) -> String {
+    nonisolated static func sanitizeDomain(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if s.isEmpty { return "" }
         for prefix in ["https://", "http://"] where s.hasPrefix(prefix) {
