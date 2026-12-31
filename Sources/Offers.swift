@@ -82,28 +82,41 @@ struct OffersResponse: Decodable {
 enum OffersAPI {
     static let base = "https://www.prezzinvista.it/api/v1"
 
-    /// 米兰 50km 内的当前 volantini。用固定城市查询，不发送用户定位。
-    static func fetchFlyers() async throws -> [Flyer] {
+    /// 当前位置 50km 内的 volantini。只发送坐标查附近商店，不带任何卡号；
+    /// 接口说明位置只用于本次回答、不保存。无定位时默认米兰。
+    static func fetchFlyers(latitude: Double? = nil, longitude: Double? = nil) async throws -> [Flyer] {
         var comps = URLComponents(string: base + "/flyers")!
-        comps.queryItems = [
-            URLQueryItem(name: "city", value: "Milano"),
+        var items = [
             URLQueryItem(name: "radius_km", value: "50"),
             URLQueryItem(name: "limit", value: "100")
         ]
+        if let latitude, let longitude {
+            items.append(URLQueryItem(name: "latitude", value: String(latitude)))
+            items.append(URLQueryItem(name: "longitude", value: String(longitude)))
+        } else {
+            items.append(URLQueryItem(name: "city", value: "Milano"))
+        }
+        comps.queryItems = items
         let (data, _) = try await URLSession.shared.data(from: comps.url!)
         return try JSONDecoder().decode(FlyersResponse.self, from: data).flyers
     }
 
-    static func fetchOffers(store: String, query: String = "", page: Int = 1) async throws -> [Offer] {
+    static func fetchOffers(store: String, query: String = "", page: Int = 1,
+                            latitude: Double? = nil, longitude: Double? = nil) async throws -> [Offer] {
         var comps = URLComponents(string: base + "/offers")!
         var items = [
-            URLQueryItem(name: "city", value: "Milano"),
             URLQueryItem(name: "radius_km", value: "50"),
             URLQueryItem(name: "stores", value: store),
             URLQueryItem(name: "sort", value: "discount"),
             URLQueryItem(name: "limit", value: "25"),
             URLQueryItem(name: "page", value: String(page))
         ]
+        if let latitude, let longitude {
+            items.append(URLQueryItem(name: "latitude", value: String(latitude)))
+            items.append(URLQueryItem(name: "longitude", value: String(longitude)))
+        } else {
+            items.append(URLQueryItem(name: "city", value: "Milano"))
+        }
         if !query.isEmpty {
             items.append(URLQueryItem(name: "query", value: query))
         }
@@ -264,6 +277,7 @@ final class SeenFlyersStore: ObservableObject {
 final class NearbyStoreFinder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var nearestByStore: [String: (name: String, distance: Double)] = [:]
     @Published var authorizationDenied = false
+    @Published var currentLocation: CLLocation?
 
     private let manager = CLLocationManager()
     private var pendingStoreNames: [String] = []
@@ -298,6 +312,7 @@ final class NearbyStoreFinder: NSObject, ObservableObject, CLLocationManagerDele
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
+        currentLocation = location
         let names = pendingStoreNames
         Task {
             var result: [String: (String, Double)] = [:]
