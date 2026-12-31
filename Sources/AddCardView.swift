@@ -71,8 +71,10 @@ struct AddCardView: View {
                     }
                 }
 
-                Section("备注") {
-                    TextField("备注（可选）", text: $note)
+                Section("备注（显示在卡片上）") {
+                    TextField("如 Hainan / Yinyin / 我的 / 老婆的", text: $note)
+                    Text("同一家超市有多张卡时，备注会以小字标签显示在卡片上，方便区分用哪张。")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section {
