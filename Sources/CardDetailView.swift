@@ -6,6 +6,9 @@ struct CardDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let cardID: UUID
 
+    @StateObject private var nearby = NearbyStoreFinder()
+    @State private var flyerNearest: NearestStore?
+    @State private var loadingLocation = true
     @State private var showingEdit = false
     @State private var showingDeleteConfirm = false
     @State private var previousBrightness: CGFloat = UIScreen.main.brightness
@@ -63,6 +66,10 @@ struct CardDetailView: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
+
+                        Divider()
+
+                        storeLocationSection(card: card)
                     }
                     .padding()
                 }
@@ -107,6 +114,10 @@ struct CardDetailView: View {
                 ContentUnavailableView("这张卡已被删除", systemImage: "creditcard")
             }
         }
+        .task(id: cardID) {
+            guard let card else { return }
+            await loadStoreLocation(for: card)
+        }
         .onAppear {
             previousBrightness = UIScreen.main.brightness
             UIScreen.main.brightness = 1.0
@@ -114,6 +125,102 @@ struct CardDetailView: View {
         .onDisappear {
             UIScreen.main.brightness = previousBrightness
         }
+    }
+
+    // MARK: - 该商店最近一家店（点开卡才查定位）
+
+    @ViewBuilder
+    private func storeLocationSection(card: LoyaltyCard) -> some View {
+        let apiName = StoreNameMap.apiName(for: card.storeName)
+        let detail = nearby.detailByStore[apiName]
+        VStack(alignment: .leading, spacing: 8) {
+            Label("最近的 \(card.storeName)", systemImage: "mappin.and.ellipse")
+                .font(.headline)
+            if let detail {
+                Text(detail.name).font(.subheadline.bold())
+                if let address = detail.address {
+                    Label(address, systemImage: "mappin")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 14) {
+                    Label(detail.distance < 1000
+                          ? "\(Int(detail.distance)) m"
+                          : String(format: "%.1f km", detail.distance / 1000),
+                          systemImage: "location")
+                    if let hours = flyerNearest?.openingHours {
+                        Label(hours, systemImage: "clock")
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                if let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(detail.latitude),\(detail.longitude)") {
+                    Link(destination: url) {
+                        Label("Google Maps 导航", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
+                }
+            } else if let nearest = flyerNearest {
+                Text(nearest.name ?? card.storeName).font(.subheadline.bold())
+                if let address = nearest.address {
+                    Label(address, systemImage: "mappin")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 14) {
+                    if let d = nearest.distanceKm {
+                        Label(String(format: "%.1f km", d), systemImage: "location")
+                    }
+                    if let hours = nearest.openingHours {
+                        Label(hours, systemImage: "clock")
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                if let lat = nearest.latitude, let lng = nearest.longitude,
+                   let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)") {
+                    Link(destination: url) {
+                        Label("Google Maps 导航", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
+                }
+            } else if nearby.authorizationDenied {
+                Text("定位未开启，无法显示附近门店。在系统设置里允许定位后，重新打开这张卡即可。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if loadingLocation {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在查找附近门店…").font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("50km 内没找到 \(card.storeName) 门店。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color.secondary.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func loadStoreLocation(for card: LoyaltyCard) async {
+        let apiName = StoreNameMap.apiName(for: card.storeName)
+        loadingLocation = true
+        nearby.refresh(storeNames: [apiName])
+        // 等定位（最多约 4 秒），再用坐标查该店营业时间等信息
+        for _ in 0..<8 where nearby.currentLocation == nil && !nearby.authorizationDenied {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        let loc = nearby.currentLocation
+        if let flyers = try? await OffersAPI.fetchFlyers(
+            latitude: loc?.coordinate.latitude,
+            longitude: loc?.coordinate.longitude) {
+            flyerNearest = flyers.first { $0.store == apiName }?.nearestStore
+        }
+        // 给 MapKit 搜索留一点时间再结束加载状态
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        loadingLocation = false
     }
 
     private func spaced(_ number: String) -> String {
