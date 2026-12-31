@@ -352,38 +352,30 @@ struct BrandCardView: View {
 
     var body: some View {
         let image = logos.cachedImage(for: domain)
+        // 抓不到 logo 或低于 128px：不用糊图、不用字母块，
+        // 照 Klarna 用纯品牌色满幅卡面 + 公司字体样式的 logo 文字。
+        let useWordmark = image == nil || (image?.pixelWidth ?? 0) < 128
+        let preset = ItalianStores.preset(forStoreName: storeName)
+        let brandColor = Color(hex: preset?.colorHex ?? colorHex)
         let style = logos.style(for: domain, brandColorHex: colorHex)
-        let fg: Color = style.isDarkBackground ? .white : KTheme.ink
+        let faceColor = useWordmark ? brandColor : style.background
+        let isDarkFace = useWordmark ? brandColor.luminance < 0.6
+                                     : style.isDarkBackground
+        let fg: Color = isDarkFace ? .white : KTheme.ink
         ZStack {
-            style.background
-            if let image {
-                if image.pixelWidth < 128 {
-                    // 低清小图标不放大硬撑：小图 + 店名排版，避免糊成一团
-                    VStack(spacing: 8) {
-                        Image(uiImage: image)
-                            .resizable().scaledToFit()
-                            .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        Text(storeName)
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
-                            .foregroundStyle(fg)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .padding(.horizontal, 16)
-                } else {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(.horizontal, style.hasTransparency ? 34 : 10)
-                        .padding(.vertical, style.hasTransparency ? 22 : 8)
-                }
+            faceColor
+            if let image, !useWordmark {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(.horizontal, style.hasTransparency ? 34 : 10)
+                    .padding(.vertical, style.hasTransparency ? 22 : 8)
             } else {
-                Text(storeName)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(fg)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2).minimumScaleFactor(0.55)
-                    .padding(.horizontal, 18)
+                BrandWordmarkView(
+                    text: preset?.displayWordmark ?? storeName,
+                    fontStyle: preset?.fontStyle ?? .rounded,
+                    color: (preset?.textColorHex.isEmpty == false)
+                        ? Color(hex: preset!.textColorHex) : fg)
             }
             if !note.isEmpty {
                 Text(note)
@@ -391,7 +383,7 @@ struct BrandCardView: View {
                     .foregroundStyle(fg)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(
-                        (style.isDarkBackground ? Color.white : Color.black)
+                        (isDarkFace ? Color.white : Color.black)
                             .opacity(0.22),
                         in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
@@ -414,6 +406,59 @@ struct BrandCardView: View {
                 .stroke(Color.black.opacity(0.05), lineWidth: 1))
         .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
         .task { logos.ensureLogo(domain: domain) }
+    }
+}
+
+/// 品牌文字卡面：公司名按其 logo 字体风格居中显示，字号随卡面宽度自适应。
+struct BrandWordmarkView: View {
+    let text: String
+    let fontStyle: BrandFontStyle
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            // 按文字长度估算字号，长名字自动缩小，始终一行居中
+            let size = min(geo.size.height * 0.34,
+                           geo.size.width * 1.55 / CGFloat(max(text.count, 4)))
+            Text(text)
+                .font(fontStyle.font(size: size))
+                .tracking(fontStyle.tracking(forSize: size))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .padding(.horizontal, 14)
+    }
+}
+
+extension BrandFontStyle {
+    func font(size: CGFloat) -> Font {
+        switch self {
+        case .rounded:
+            return .system(size: size, weight: .bold, design: .rounded)
+        case .boldItalic:
+            return .system(size: size, weight: .heavy, design: .rounded).italic()
+        case .serif:
+            return .system(size: size, weight: .bold, design: .serif)
+        case .serifItalic:
+            return .system(size: size, weight: .semibold, design: .serif).italic()
+        case .condensed:
+            return .system(size: size, weight: .heavy).width(.condensed)
+        case .wideLight:
+            return .system(size: size, weight: .light)
+        case .heavy:
+            return .system(size: size, weight: .black, design: .rounded)
+        }
+    }
+
+    func tracking(forSize size: CGFloat) -> CGFloat {
+        switch self {
+        case .wideLight: return size * 0.18
+        case .serif: return size * 0.04
+        case .heavy: return size * 0.01
+        default: return 0
+        }
     }
 }
 
