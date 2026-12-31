@@ -18,66 +18,59 @@ struct CardDetailView: View {
         Group {
             if let card {
                 ScrollView {
-                    VStack(spacing: 20) {
-                        VStack(spacing: 10) {
-                            StoreLogoView(storeName: card.storeName, domain: card.resolvedDomain,
-                                          colorHex: card.colorHex,
-                                          width: 120, height: 84, cornerRadius: 18)
-                                .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                    VStack(spacing: 22) {
+                        // 品牌卡面（和首页一致，放大版）
+                        BrandCardView(storeName: card.storeName,
+                                      domain: card.resolvedDomain,
+                                      colorHex: card.colorHex,
+                                      note: card.note,
+                                      isFavorite: card.isFavorite)
+
+                        VStack(spacing: 6) {
                             Text(card.storeName)
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundStyle(KTheme.ink)
                             if !card.cardName.isEmpty {
                                 Text(card.cardName)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.85))
+                                    .font(.subheadline)
+                                    .foregroundStyle(KTheme.gray)
                             }
-                            if !card.note.isEmpty {
-                                Text(card.note)
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(Color.white, in: Capsule())
-                                    .foregroundStyle(KTheme.ink)
+                        }
+
+                        // 大条形码
+                        VStack(spacing: 16) {
+                            if let image = BarcodeImage.make(number: card.number, kind: card.kind) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .interpolation(.none)
+                                    .scaledToFit()
+                                    .frame(maxHeight: card.kind == .qr ? 280 : 170)
+                            } else {
+                                Text("条码生成失败，请检查卡号")
+                                    .foregroundStyle(.secondary)
                             }
+                            Text(spaced(card.number))
+                                .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(KTheme.ink)
+                                .textSelection(.enabled)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 26)
-                        .background(
-                            LinearGradient(colors: [Color(hex: card.colorHex),
-                                                    Color(hex: card.colorHex).opacity(0.82)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 24))
-                        .shadow(color: Color(hex: card.colorHex).opacity(0.35), radius: 12, y: 6)
-
-                        if let image = BarcodeImage.make(number: card.number, kind: card.kind) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .interpolation(.none)
-                                .scaledToFit()
-                                .frame(maxHeight: card.kind == .qr ? 280 : 170)
-                                .padding(20)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 24))
-                                .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-                        } else {
-                            Text("条码生成失败，请检查卡号")
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Text(spaced(card.number))
-                            .font(.system(size: 20, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(KTheme.ink)
-                            .textSelection(.enabled)
+                        .padding(24)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20)
+                            .stroke(Color.black.opacity(0.05), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
 
                         Text("结账时把这个条码对准扫描枪即可。屏幕已自动调到最亮。")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(KTheme.gray)
                             .multilineTextAlignment(.center)
-
-
                     }
-                    .padding(20)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
                 }
-                .background(KTheme.bg)
+                .background(Color.white)
                 .navigationTitle(card.storeName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -101,6 +94,7 @@ struct CardDetailView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
+                                .foregroundStyle(KTheme.ink)
                         }
                     }
                 }
@@ -129,7 +123,6 @@ struct CardDetailView: View {
     }
 
     private func spaced(_ number: String) -> String {
-        // 每 4 位加空格，方便人工核对/报号
         var result = ""
         for (i, ch) in number.enumerated() {
             if i > 0 && i % 4 == 0 { result += " " }
