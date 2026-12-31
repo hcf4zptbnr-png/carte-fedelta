@@ -59,12 +59,32 @@ struct LoyaltyCard: Identifiable, Codable, Equatable {
     }
 }
 
+/// 品牌文字卡面的字体风格（抓不到高清 logo 时，照 Klarna 用纯品牌色 + 公司字体样式文字）。
+/// 只用系统字体近似各公司 logo 字形，不打包任何品牌字体文件。
+enum BrandFontStyle: String, Hashable {
+    case rounded      // 圆润粗体（默认）
+    case boldItalic   // 粗斜体，如 Esselunga / Bata
+    case serif        // 衬线粗体，如 H&M / Zara
+    case serifItalic  // 衬线斜体，如 Intimissimi / Lindt
+    case condensed    // 压缩粗体，如 Decathlon / Sigma
+    case wideLight    // 细体大字距，如 SEPHORA / OVS / DOUGLAS
+    case heavy        // 特粗，如 IKEA / Lidl / Coop
+}
+
 struct StorePreset: Identifiable, Hashable {
     var name: String
     var cardName: String
     var colorHex: String
     var domain: String
+    /// 品牌文字卡面：字体风格（默认圆润粗体）
+    var fontStyle: BrandFontStyle = .rounded
+    /// 品牌文字颜色；空 = 按品牌色明暗自动黑/白
+    var textColorHex: String = ""
+    /// 卡面显示的 logo 文字（大小写照公司 logo，如 "esselunga"）；空 = 用公司名
+    var wordmark: String = ""
     var id: String { name }
+
+    var displayWordmark: String { wordmark.isEmpty ? name : wordmark }
 }
 
 enum ItalianStores {
