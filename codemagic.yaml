@@ -12,7 +12,9 @@ workflows:
         script: xcodegen generate
       - name: Build unsigned
         script: |
+          set -e
           xcodebuild -project CarteFedelta.xcodeproj -scheme CarteFedelta -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          test -f build/Build/Products/Release-iphoneos/CarteFedelta.app/CarteFedelta
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/CarteFedelta.app Payload/
           zip -r CarteFedelta.ipa Payload
