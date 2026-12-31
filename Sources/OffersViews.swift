@@ -7,7 +7,7 @@ struct FlyerCirclesRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
+            HStack(spacing: 18) {
                 ForEach(flyers) { flyer in
                     NavigationLink {
                         StoreOffersView(flyer: flyer)
@@ -15,8 +15,12 @@ struct FlyerCirclesRow: View {
                         VStack(spacing: 6) {
                             ZStack {
                                 Circle()
-                                    .stroke(seen.isSeen(flyer) ? Color.gray.opacity(0.4) : Color.purple,
-                                            lineWidth: seen.isSeen(flyer) ? 2 : 3)
+                                    .fill(Color.white)
+                                    .frame(width: 72, height: 72)
+                                    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+                                Circle()
+                                    .stroke(seen.isSeen(flyer) ? Color.gray.opacity(0.35) : KTheme.purple,
+                                            lineWidth: seen.isSeen(flyer) ? 2 : 3.5)
                                     .frame(width: 72, height: 72)
                                 if let logo = flyer.logoUrl, let url = URL(string: logo) {
                                     AsyncImage(url: url) { image in
@@ -33,8 +37,8 @@ struct FlyerCirclesRow: View {
                                 }
                             }
                             Text(flyer.store)
-                                .font(.caption)
-                                .foregroundStyle(.primary)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(KTheme.ink)
                                 .lineLimit(1)
                                 .frame(width: 76)
                         }
@@ -42,8 +46,8 @@ struct FlyerCirclesRow: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
         }
     }
 }
@@ -63,7 +67,8 @@ struct StoreOffersView: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(flyer.store) 本期优惠")
-                        .font(.headline)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(KTheme.ink)
                     if let from = flyer.validFrom, let until = flyer.validUntil {
                         Text("有效期 \(from) 至 \(until)")
                             .font(.caption).foregroundStyle(.secondary)
@@ -97,6 +102,8 @@ struct StoreOffersView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(KTheme.bg)
         .navigationTitle(flyer.store)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜商品，如 pasta、caffè")
@@ -140,15 +147,15 @@ struct OfferRow: View {
                 } placeholder: {
                     Color.gray.opacity(0.15)
                 }
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(offer.name).font(.subheadline).lineLimit(2)
+                Text(offer.name).font(.subheadline.weight(.medium)).foregroundStyle(KTheme.ink).lineLimit(2)
                 HStack(spacing: 6) {
                     if let price = offer.priceEur {
                         Text(String(format: "€%.2f", price))
-                            .font(.headline).foregroundStyle(.red)
+                            .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(KTheme.ink)
                     }
                     if let prev = offer.previousPriceEur {
                         Text(String(format: "€%.2f", prev))
@@ -159,8 +166,8 @@ struct OfferRow: View {
                         Text("-\(Int(discount))%")
                             .font(.caption.bold())
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.red.opacity(0.12), in: Capsule())
-                            .foregroundStyle(.red)
+                            .background(KTheme.purple.opacity(0.12), in: Capsule())
+                            .foregroundStyle(KTheme.purple)
                     }
                 }
                 if let until = offer.validUntil {
@@ -173,7 +180,7 @@ struct OfferRow: View {
                 shopping.toggle(offer)
             } label: {
                 Image(systemName: shopping.contains(offer) ? "heart.fill" : "heart")
-                    .foregroundStyle(shopping.contains(offer) ? .red : .secondary)
+                    .foregroundStyle(shopping.contains(offer) ? KTheme.purple : KTheme.gray.opacity(0.6))
                     .font(.title3)
             }
             .buttonStyle(.plain)
@@ -210,7 +217,7 @@ struct ShoppingListView: View {
                                             shopping.toggleDone(item)
                                         } label: {
                                             Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                                                .foregroundStyle(item.done ? .green : .secondary)
+                                                .foregroundStyle(item.done ? KTheme.ink : KTheme.gray.opacity(0.6))
                                                 .font(.title3)
                                         }
                                         .buttonStyle(.plain)
@@ -221,7 +228,7 @@ struct ShoppingListView: View {
                                             HStack(spacing: 6) {
                                                 if let price = item.priceEur {
                                                     Text(String(format: "€%.2f", price))
-                                                        .foregroundStyle(.red).bold()
+                                                        .foregroundStyle(KTheme.ink).bold()
                                                 }
                                                 if let until = item.validUntil {
                                                     Text("至 \(until)")
@@ -243,6 +250,7 @@ struct ShoppingListView: View {
                     }
                 }
             }
+            .background(KTheme.bg)
             .navigationTitle("待购买")
             .onAppear { shopping.purgeExpired() }
         }
